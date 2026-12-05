@@ -23,6 +23,11 @@ from .entity import OpusBaseEntity
 MIN_TEMP = 6.0
 MAX_TEMP = 30.0
 
+# Newer Home Assistant reads native_temperature_unit, native_current_temperature
+# and native_target_temperature, and deprecates the plain names (removed in
+# 2027.11). Older releases only know the plain names.
+_NATIVE_CLIMATE = hasattr(ClimateEntity, "native_temperature_unit")
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -44,14 +49,17 @@ class OpusClimate(OpusBaseEntity, ClimateEntity):
 
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if _NATIVE_CLIMATE:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_min_temp = MIN_TEMP
     _attr_max_temp = MAX_TEMP
     _attr_name = None  # Use device name directly
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the current temperature."""
         device = self.device
         if device is None:
@@ -62,7 +70,7 @@ class OpusClimate(OpusBaseEntity, ClimateEntity):
         return round(float(temp) + self._offset, 2)
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the target temperature setpoint."""
         device = self.device
         if device is None:
@@ -75,6 +83,10 @@ class OpusClimate(OpusBaseEntity, ClimateEntity):
             # OFF is the minimum setpoint; showing it shifted would hide that.
             return setpoint
         return round(setpoint + self._offset, 2)
+
+    if not _NATIVE_CLIMATE:
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
 
     @property
     def hvac_mode(self) -> HVACMode:

@@ -9,7 +9,12 @@ import pytest
 
 from pyopus_smarthome import Device
 
-from custom_components.opus_smarthome.climate import MAX_TEMP, MIN_TEMP, OpusClimate
+from custom_components.opus_smarthome.climate import (
+    _NATIVE_CLIMATE,
+    MAX_TEMP,
+    MIN_TEMP,
+    OpusClimate,
+)
 from custom_components.opus_smarthome.const import CONF_TEMPERATURE_OFFSETS
 from custom_components.opus_smarthome.coordinator import OpusCoordinator
 from custom_components.opus_smarthome.number import OpusTemperatureOffsetNumber
@@ -82,27 +87,41 @@ def test_offset_ignores_garbage() -> None:
 def test_climate_without_offset_is_unchanged() -> None:
     device = _zone(20.4, 21.0)
     climate = OpusClimate(_coordinator(device), device)
-    assert climate.current_temperature == 20.4
-    assert climate.target_temperature == 21.0
+    assert climate.native_current_temperature == 20.4
+    assert climate.native_target_temperature == 21.0
 
 
 def test_climate_applies_offset_to_current_and_target() -> None:
     device = _zone(20.0, 21.8)
     climate = OpusClimate(_coordinator(device, -0.8), device)
-    assert climate.current_temperature == pytest.approx(19.2)
-    assert climate.target_temperature == pytest.approx(21.0)
+    assert climate.native_current_temperature == pytest.approx(19.2)
+    assert climate.native_target_temperature == pytest.approx(21.0)
 
 
 def test_climate_off_setpoint_is_not_shifted() -> None:
     device = _zone(20.0, MIN_TEMP)
     climate = OpusClimate(_coordinator(device, -0.8), device)
-    assert climate.target_temperature == MIN_TEMP
+    assert climate.native_target_temperature == MIN_TEMP
 
 
 def test_climate_missing_temperature() -> None:
     device = _zone(None)
     climate = OpusClimate(_coordinator(device, -0.8), device)
-    assert climate.current_temperature is None
+    assert climate.native_current_temperature is None
+
+
+def test_climate_uses_the_unit_api_of_this_home_assistant() -> None:
+    attrs = vars(OpusClimate)
+    if _NATIVE_CLIMATE:
+        assert "_attr_native_temperature_unit" in attrs
+        assert "_attr_temperature_unit" not in attrs
+        assert "current_temperature" not in attrs
+        assert "target_temperature" not in attrs
+    else:
+        device = _zone(20.0, 21.8)
+        climate = OpusClimate(_coordinator(device, -0.8), device)
+        assert climate.current_temperature == pytest.approx(19.2)
+        assert climate.target_temperature == pytest.approx(21.0)
 
 
 @pytest.mark.parametrize(
